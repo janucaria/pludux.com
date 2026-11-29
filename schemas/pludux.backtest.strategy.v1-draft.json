@@ -1,61 +1,47 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pludux.com/schemas/pludux.backtest.strategy.v2-draft.json",
+  "$id": "https://pludux.com/schemas/pludux.backtest.strategy.v1-draft.json",
   "title": "Pludux Backtest Strategy Schema",
   "type": "object",
-  "additionalProperties": false,
+  "additionalProperties": true,
   "properties": {
     "version": {
       "type": "integer",
-      "const": 2,
-      "title": "Schema Version",
-      "description": "Version of the Pludux strategy schema. Must be 2 for this draft."
-    },
-    "execution": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "intrabarPath": {
-          "$ref": "#/$defs/intrabarPath"
-        }
-      },
-      "required": [
-        "intrabarPath"
-      ],
-      "title": "Execution",
-      "description": "Backtest execution assumptions shared by both position sides."
+      "const": 1,
+      "title": "Strategy JSON format version 1",
+      "description": "Version of the Pludux Strategy JSON format. Must be 1."
     },
     "series": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "patternProperties": {
         "^[a-z][a-z0-9_]*$": {
           "$ref": "#/$defs/series"
         }
       },
       "title": "Named Series",
-      "description": "A dictionary of reusable named series. Each key must be lower_snake_case. Define indicators, transformed price series, and intermediate calculations here so positions, signals, and plots can reference them consistently. When one named series needs the numeric output of another named series, use SERIES. When a method needs the named series definition itself, use SERIES.",
+      "description": "A dictionary of reusable named series. Each key must be lower_snake_case. Define indicators, transformed price series, and intermediate calculations here so positions, signals, and plots can reference them consistently. Reference another named series with a SERIES.REFERENCE object.",
       "examples": [
         {
           "fast_ema": {
-            "method": "EMA",
+            "method": "INDICATOR.EMA",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 20
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           },
           "bbands": {
-            "method": "BB",
+            "method": "INDICATOR.BB",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
@@ -63,14 +49,14 @@
                 }
               },
               "stddev": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "StdDev",
                   "representation": "Decimal",
                   "value": 2
                 }
               },
-              "maSource": "CLOSE"
+              "maSource": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -78,7 +64,7 @@
     },
     "positions": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "long": {
           "$ref": "#/$defs/positionSide",
@@ -107,26 +93,28 @@
     }
   },
   "required": [
-    "version",
-    "execution"
+    "version"
   ],
   "$defs": {
-    "intrabarPath": {
-      "type": "string",
-      "enum": [
-        "LOW_FIRST",
-        "HIGH_FIRST",
-        "CANDLE_DIRECTION"
-      ],
-      "title": "Intrabar Path"
-    },
-    "signalTiming": {
+    "legacySignalTiming": {
       "type": "string",
       "enum": [
         "CURRENT_CLOSE",
         "NEXT_OPEN"
       ],
       "title": "Signal Timing"
+    },
+    "signalPrice": {
+      "$ref": "#/$defs/seriesAsParameter",
+      "default": { "method": "MARKET_DATA.OPEN" },
+      "description": "Strategy price expression. Open and Close used directly fill at the corresponding candle event. Other results must be reached on the candle."
+    },
+    "assetLookback": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "default": 1,
+      "description": "Number of real Asset candles to look back for market data and indicators in the signal."
     },
     "pyramidingRetrigger": {
       "type": "string",
@@ -164,11 +152,11 @@
       "oneOf": [
         {
           "type": "object",
-          "additionalProperties": false,
+          "additionalProperties": true,
           "properties": {
             "entry": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "signal": {
                   "$ref": "#/$defs/signalAsParameter",
@@ -176,13 +164,26 @@
                   "description": "Boolean signal definition for this entry rule. It can be an inline signal object or a literal true/false value."
                 },
                 "timing": {
-                  "$ref": "#/$defs/signalTiming"
+                  "$ref": "#/$defs/legacySignalTiming",
+                  "deprecated": true,
+                  "description": "Legacy import field. Use price, assetLookback, and priceExitsStart in new entries."
+                },
+                "price": {
+                  "$ref": "#/$defs/signalPrice"
+                },
+                "assetLookback": {
+                  "$ref": "#/$defs/assetLookback"
+                },
+                "delay": {
+                  "$ref": "#/$defs/assetLookback",
+                  "deprecated": true
+                },
+                "priceExitsStart": {
+                  "enum": ["CURRENT_BAR", "NEXT_BAR"],
+                  "default": "CURRENT_BAR",
+                  "description": "When stop losses, trailing stops, and take profits first become active for the position."
                 }
               },
-              "required": [
-                "signal",
-                "timing"
-              ],
               "title": "Entry",
               "description": "Entry rule for this side. The entry signal decides when to open a position."
             },
@@ -193,7 +194,7 @@
             },
             "pyramiding": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "signal": {
                   "$ref": "#/$defs/signalAsParameter",
@@ -201,7 +202,18 @@
                   "description": "Boolean signal definition for this pyramiding rule. It can be an inline signal object or a literal true/false value."
                 },
                 "timing": {
-                  "$ref": "#/$defs/signalTiming"
+                  "$ref": "#/$defs/legacySignalTiming",
+                  "deprecated": true
+                },
+                "price": {
+                  "$ref": "#/$defs/signalPrice"
+                },
+                "assetLookback": {
+                  "$ref": "#/$defs/assetLookback"
+                },
+                "delay": {
+                  "$ref": "#/$defs/assetLookback",
+                  "deprecated": true
                 },
                 "retrigger": {
                   "$ref": "#/$defs/pyramidingRetrigger"
@@ -209,18 +221,20 @@
                 "cooldown": {
                   "type": "integer",
                   "minimum": 0,
+                  "maximum": 4294967295,
                   "title": "Cooldown Bars",
                   "description": "Number of complete bars after each accepted entry during which all pyramiding processing is paused. Zero disables the cooldown."
                 },
                 "maxLayers": {
                   "type": "integer",
                   "minimum": 1,
+                  "maximum": 4294967295,
                   "title": "Max Layers",
                   "description": "Maximum number of pyramiding layers allowed. For example, maxLayers 3 means the initial position plus 2 additional layers."
                 },
                 "stopTargetReference": {
                   "type": "object",
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "favorable": {
                       "$ref": "#/$defs/stopTargetReferencePrice",
@@ -235,26 +249,16 @@
                       "description": "Reference price used by stop/target methods when the pyramiding entry is unfavorable relative to the current average and position direction."
                     }
                   },
-                  "required": [
-                    "favorable",
-                    "unfavorable"
-                  ],
                   "default": {
                     "favorable": "AVERAGE_PRICE",
                     "unfavorable": "AVERAGE_PRICE"
                   }
                 }
               },
-              "required": [
-                "signal",
-                "timing",
-                "retrigger",
-                "cooldown",
-                "maxLayers"
-              ],
               "default": {
                 "signal": false,
-                "timing": "NEXT_OPEN",
+                "price": { "method": "MARKET_DATA.OPEN" },
+                "assetLookback": 1,
                 "retrigger": "EVERY_EVALUATION",
                 "cooldown": 0,
                 "maxLayers": 1,
@@ -279,11 +283,7 @@
               "title": "Take Profits",
               "description": "Take-profit rules with configurable activation semantics."
             }
-          },
-          "required": [
-            "entry",
-            "riskDistance"
-          ]
+          }
         },
         {
           "type": "boolean",
@@ -311,7 +311,7 @@
     },
     "signalExitCollection": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "activation": {
           "$ref": "#/$defs/exitActivation"
@@ -322,15 +322,11 @@
             "$ref": "#/$defs/signalExit"
           }
         }
-      },
-      "required": [
-        "activation",
-        "rules"
-      ]
+      }
     },
     "stopLossCollection": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "activation": {
           "$ref": "#/$defs/exitActivation"
@@ -341,15 +337,11 @@
             "$ref": "#/$defs/stopLoss"
           }
         }
-      },
-      "required": [
-        "activation",
-        "rules"
-      ]
+      }
     },
     "takeProfitCollection": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "activation": {
           "$ref": "#/$defs/exitActivation"
@@ -360,15 +352,11 @@
             "$ref": "#/$defs/takeProfit"
           }
         }
-      },
-      "required": [
-        "activation",
-        "rules"
-      ]
+      }
     },
     "stopLoss": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -391,15 +379,12 @@
           "$ref": "#/$defs/exitReduce"
         }
       },
-      "required": [
-        "stopPrice"
-      ],
       "title": "Stop Loss",
       "description": "One executable stop-loss rule in the ordered stopLosses collection. Position sizing and R-multiple prices use riskDistance instead."
     },
     "signalExit": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -413,22 +398,29 @@
           "description": "Boolean signal definition for this exit rule."
         },
         "timing": {
-          "$ref": "#/$defs/signalTiming"
+          "$ref": "#/$defs/legacySignalTiming",
+          "deprecated": true
+        },
+        "price": {
+          "$ref": "#/$defs/signalPrice"
+        },
+        "assetLookback": {
+          "$ref": "#/$defs/assetLookback"
+        },
+        "delay": {
+          "$ref": "#/$defs/assetLookback",
+          "deprecated": true
         },
         "reduce": {
           "$ref": "#/$defs/exitReduce"
         }
       },
-      "required": [
-        "signal",
-        "timing"
-      ],
       "title": "Signal Exit",
       "description": "A signal-driven partial or full exit that may execute once per open position."
     },
     "takeProfit": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "enabled": {
           "type": "boolean",
@@ -445,9 +437,6 @@
           "$ref": "#/$defs/exitReduce"
         }
       },
-      "required": [
-        "targetPrice"
-      ],
       "title": "Take Profit",
       "description": "Profit-side configuration for a position. When enabled is true, the evaluated target price is used as the take-profit exit level."
     },
@@ -461,7 +450,7 @@
     },
     "seriesAsParameter": {
       "title": "Series Input (Flexible Expression)",
-      "description": "Represents an input that can be a constant, a raw price series, a previously defined named series, or an inline series expression.\n\nAuthoring preference (IMPORTANT for AI generation):\n1. Prefer using SERIES to reference a named series defined in top-level \u0027series\u0027.\n2. Prefer full method objects (e.g., EMA, RSI) when parameters are customized.\n3. Use quote shorthand (e.g., \"CLOSE\") only for raw OHLCV inputs.\n4. Use indicator shorthand (e.g., \"EMA\") ONLY when the default parameters are intended exactly.\n5. Use plain numbers only for constant values.\n\nConsistency rule:\n- Prefer defining reusable logic in top-level \u0027series\u0027 and referencing it via SERIES instead of repeating inline expressions.\n\nDiscouraged but valid:\n- Mixing multiple styles in the same strategy (e.g., sometimes using shorthand, sometimes full objects).\n- Using indicator shorthand when custom parameters are needed.\n\nThis flexibility exists for convenience, but AI-generated strategies should follow a consistent style using named series and explicit method definitions.",
+      "description": "Represents an input that can be a constant, raw market data, a named series reference, or an inline series expression.\n\nAuthoring preference (IMPORTANT for AI generation):\n1. Use a SERIES.REFERENCE object for a name defined in top-level \u0027series\u0027.\n2. Prefer full method objects such as INDICATOR.EMA or INDICATOR.RSI when parameters are customized.\n3. Use exact shorthand such as \"MARKET_DATA.CLOSE\" only for parameterless registered methods.\n4. Use indicator shorthand such as \"INDICATOR.EMA\" only when parser defaults are intended exactly.\n5. Use plain numbers for constants.\n\nDefine reusable logic once and reference it with SERIES.REFERENCE rather than repeating inline expressions.",
       "oneOf": [
         {
           "type": "number",
@@ -470,22 +459,22 @@
         {
           "type": "string",
           "enum": [
-            "OPEN",
-            "HIGH",
-            "LOW",
-            "CLOSE",
-            "VOLUME"
+            "MARKET_DATA.OPEN",
+            "MARKET_DATA.HIGH",
+            "MARKET_DATA.LOW",
+            "MARKET_DATA.CLOSE",
+            "MARKET_DATA.VOLUME"
           ],
           "description": "Quote shorthand representing raw market data. Preferred only for direct price/volume inputs."
         },
         {
           "type": "string",
           "enum": [
-            "EQUITY",
-            "EQUITY_PERCENT",
-            "DRAWDOWN",
-            "PYRAMIDING_LAYER",
-            "POSITION_R_MULTIPLE"
+            "PORTFOLIO.EQUITY",
+            "PORTFOLIO.EQUITY_PERCENT",
+            "PORTFOLIO.DRAWDOWN",
+            "POSITION.PYRAMIDING_LAYER",
+            "POSITION.R_MULTIPLE"
           ],
           "description": "Backtest-state shorthand. EQUITY reads the account equity available at the current evaluation moment. EQUITY_PERCENT reads that equity as a percentage of initial capital. DRAWDOWN reads the account drawdown available at the current evaluation moment. PYRAMIDING_LAYER reads the accepted position layer count, using 0 while flat."
         },
@@ -496,31 +485,37 @@
         {
           "type": "string",
           "enum": [
-            "SMA",
-            "EMA",
-            "RMA",
-            "WMA",
-            "HMA",
-            "ATR",
-            "STDDEV",
-            "BB",
-            "KC",
-            "DC",
-            "MACD",
-            "STOCH",
-            "STOCH_RSI"
+            "INDICATOR.SMA",
+            "INDICATOR.EMA",
+            "INDICATOR.RMA",
+            "INDICATOR.WMA",
+            "INDICATOR.HMA",
+            "INDICATOR.HIGHEST",
+            "INDICATOR.LOWEST",
+            "INDICATOR.ROC",
+            "INDICATOR.RSI",
+            "INDICATOR.RVOL",
+            "INDICATOR.TR",
+            "INDICATOR.ATR",
+            "INDICATOR.STDDEV",
+            "INDICATOR.BB",
+            "INDICATOR.KC",
+            "INDICATOR.DC",
+            "INDICATOR.MACD",
+            "INDICATOR.STOCH",
+            "INDICATOR.STOCH_RSI"
           ],
           "description": "Indicator shorthand with default parameters. Convenience syntax only. Avoid using this if any parameter customization is required."
         }
       ],
       "examples": [
         {
-          "value": "CLOSE",
+          "value": "MARKET_DATA.CLOSE",
           "description": "Preferred: raw price input using quote shorthand"
         },
         {
           "value": {
-            "method": "SERIES",
+            "method": "SERIES.REFERENCE",
             "params": {
               "name": "fast_ema"
             }
@@ -529,29 +524,29 @@
         },
         {
           "value": {
-            "method": "EMA",
+            "method": "INDICATOR.EMA",
             "params": {
               "period": 20,
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           },
           "description": "Preferred: explicit indicator with custom parameters"
         },
         {
-          "value": "EMA",
+          "value": "INDICATOR.EMA",
           "description": "Allowed but discouraged unless default parameters are intended exactly"
         }
       ]
     },
     "baseMethod": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "method": {
           "type": "string",
-          "pattern": "^[A-Z][A-Z0-9_]*$",
+          "pattern": "^[A-Z][A-Z0-9_]*(\\.[A-Z][A-Z0-9_]*)+$",
           "title": "Method",
-          "description": "Uppercase method name that identifies what this object does, such as SMA, RSI, CROSSOVER, or LINE."
+          "description": "Uppercase dot-qualified method identifier. Dots separate semantic namespaces and underscores separate words."
         },
         "params": {
           "type": "object",
@@ -574,18 +569,18 @@
           "properties": {
             "method": {
               "enum": [
-                "OPEN",
-                "HIGH",
-                "LOW",
-                "CLOSE",
-                "VOLUME"
+                "MARKET_DATA.OPEN",
+                "MARKET_DATA.HIGH",
+                "MARKET_DATA.LOW",
+                "MARKET_DATA.CLOSE",
+                "MARKET_DATA.VOLUME"
               ]
             }
           }
         }
       ],
       "title": "Quote Series",
-      "description": "Built-in market data series from the current bar, such as OPEN, HIGH, LOW, CLOSE, or VOLUME."
+      "description": "Built-in market data series from the visible bar: MARKET_DATA.OPEN, MARKET_DATA.HIGH, MARKET_DATA.LOW, MARKET_DATA.CLOSE, or MARKET_DATA.VOLUME."
     },
     "seriesMethod": {
       "allOf": [
@@ -595,13 +590,13 @@
         {
           "properties": {
             "method": {
-              "const": "SERIES",
+              "const": "SERIES.REFERENCE",
               "title": "Method",
-              "description": "Always use SERIES to reference a named series."
+              "description": "Use SERIES.REFERENCE to reference a named top-level series."
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "name": {
                   "type": "string",
@@ -614,7 +609,7 @@
                 "name"
               ],
               "title": "Parameters",
-              "description": "Parameters for the SERIES method.",
+              "description": "Parameters for the SERIES.REFERENCE method.",
               "examples": [
                 {
                   "name": "bbands"
@@ -631,7 +626,7 @@
       "description": "References a previously defined named series. At the current bar it evaluates the named series; for historical bars it reads the cached completed result.",
       "examples": [
         {
-          "method": "SERIES",
+          "method": "SERIES.REFERENCE",
           "params": {
             "name": "bbands"
           }
@@ -646,11 +641,11 @@
         {
           "properties": {
             "method": {
-              "const": "SELECT_OUTPUT"
+              "const": "OPERATOR.SELECT_OUTPUT"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "output": {
                   "type": "string",
@@ -670,7 +665,7 @@
                 "source": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Source Series",
-                  "description": "Source multi-output series. Use a multi-output indicator directly, or use SERIES to refer to a named multi-output series."
+                  "description": "Source multi-output series. Use a multi-output indicator directly, or SERIES.REFERENCE for a named multi-output series."
                 }
               },
               "required": [
@@ -685,14 +680,14 @@
         }
       ],
       "title": "Select Output",
-      "description": "Selects one named output from a multi-output series, such as Bollinger Bands, MACD, STOCH, or STOCH_RSI. The source should usually be a multi-output indicator definition directly, or a SERIES reference to a named multi-output series.",
+      "description": "Selects one named output from a multi-output series such as INDICATOR.BB, INDICATOR.MACD, INDICATOR.STOCH, or INDICATOR.STOCH_RSI. The source should be the indicator directly or a SERIES.REFERENCE object.",
       "examples": [
         {
-          "method": "SELECT_OUTPUT",
+          "method": "OPERATOR.SELECT_OUTPUT",
           "params": {
             "output": "upper-band",
             "source": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "bbands"
               }
@@ -709,11 +704,11 @@
         {
           "properties": {
             "method": {
-              "const": "LOOKBACK"
+              "const": "OPERATOR.LOOKBACK"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "source": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -723,23 +718,58 @@
                 "period": {
                   "type": "integer",
                   "minimum": 0,
+                  "maximum": 4294967295,
                   "title": "Lookback Period",
                   "description": "Number of bars to look back. 0 means the current bar, 1 means one bar ago, and so on."
                 }
-              },
-              "required": [
-                "source",
-                "period"
-              ]
+              }
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
-        }
+          }
       ],
       "title": "Lookback",
       "description": "Returns the value of a source series from a previous bar. For example, period 1 means one bar ago."
+    },
+    "callMethod": {
+      "oneOf": [
+        { "const": "CALL.MATCHES" },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/baseMethod" },
+            {
+              "properties": {
+                "method": { "const": "CALL.MATCHES" },
+                "params": {
+                  "type": "object",
+                  "properties": { "tag": { "type": "string", "default": "" } }
+                }
+              }
+            }
+          ]
+        },
+        {
+          "allOf": [
+            { "$ref": "#/$defs/baseMethod" },
+            {
+              "required": ["params"],
+              "properties": {
+                "method": { "const": "CALL.FIELD" },
+                "params": {
+                  "type": "object",
+                  "required": ["field"],
+                  "properties": {
+                    "tag": { "type": "string", "default": "" },
+                    "field": { "type": "string", "minLength": 1 },
+                    "source": { "enum": ["AUTO", "CURRENT_CANDLE"], "default": "AUTO" },
+                    "representation": { "$ref": "#/$defs/valueRepresentation", "default": "Decimal" }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ],
+      "title": "Call"
     },
     "inputMethod": {
       "allOf": [
@@ -749,11 +779,11 @@
         {
           "properties": {
             "method": {
-              "const": "INPUT"
+              "const": "INPUT.NUMERIC"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "label": {
                   "type": "string",
@@ -771,16 +801,10 @@
                   "title": "Value",
                   "description": "The numeric value of the input. When representation is SignedInteger or UnsignedInteger, this value is normalized by the system (truncated toward zero, or clamped to zero for unsigned)."
                 }
-              },
-              "required": [
-                "value"
-              ]
+              }
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
-        }
+          }
       ],
       "title": "Strategy Input",
       "description": "Defines an inline numeric input parameter. Backtests collect INPUT nodes from series and signals in traversal order and may override their values."
@@ -793,11 +817,11 @@
         {
           "properties": {
             "method": {
-              "const": "VALUE"
+              "const": "VALUE.CONSTANT"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "value": {
                   "type": "number",
@@ -826,11 +850,11 @@
         {
           "properties": {
             "method": {
-              "const": "DATA"
+              "const": "MARKET_DATA.FIELD"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "field": {
                   "type": "string",
@@ -851,6 +875,27 @@
       "title": "Data Field",
       "description": "Reads a custom data field from the input dataset, such as a user-provided column in the historical data file."
     },
+    "externFieldMethod": {
+      "allOf": [
+        { "$ref": "#/$defs/baseMethod" },
+        {
+          "properties": {
+            "method": { "const": "EXTERN.FIELD" },
+            "params": {
+              "type": "object",
+              "properties": {
+                "reference": { "type": "string" },
+                "field": { "type": "string" }
+              },
+              "required": ["reference", "field"]
+            }
+          },
+          "required": ["params"]
+        }
+      ],
+      "title": "External Field",
+      "description": "Reads a field at the visible Strategy candle's timestamp from an Asset bound to a logical reference in the System."
+    },
     "equityMethod": {
       "allOf": [
         {
@@ -859,11 +904,11 @@
         {
           "properties": {
             "method": {
-              "const": "EQUITY"
+              "const": "PORTFOLIO.EQUITY"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false
+              "additionalProperties": true
             }
           }
         }
@@ -872,7 +917,7 @@
       "description": "Reads the account equity available at the current evaluation moment.",
       "examples": [
         {
-          "method": "EQUITY"
+          "method": "PORTFOLIO.EQUITY"
         }
       ]
     },
@@ -884,11 +929,11 @@
         {
           "properties": {
             "method": {
-              "const": "EQUITY_PERCENT"
+              "const": "PORTFOLIO.EQUITY_PERCENT"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false
+              "additionalProperties": true
             }
           }
         }
@@ -897,7 +942,7 @@
       "description": "Reads account equity available at the current evaluation moment as a percentage of initial capital.",
       "examples": [
         {
-          "method": "EQUITY_PERCENT"
+          "method": "PORTFOLIO.EQUITY_PERCENT"
         }
       ]
     },
@@ -909,11 +954,11 @@
         {
           "properties": {
             "method": {
-              "const": "DRAWDOWN"
+              "const": "PORTFOLIO.DRAWDOWN"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false
+              "additionalProperties": true
             }
           }
         }
@@ -922,7 +967,7 @@
       "description": "Reads the account drawdown available at the current evaluation moment.",
       "examples": [
         {
-          "method": "DRAWDOWN"
+          "method": "PORTFOLIO.DRAWDOWN"
         }
       ]
     },
@@ -934,11 +979,11 @@
         {
           "properties": {
             "method": {
-              "const": "SMA"
+              "const": "INDICATOR.SMA"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -954,17 +999,17 @@
             }
           },
           "default": {
-            "method": "SMA",
+            "method": "INDICATOR.SMA",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -980,11 +1025,11 @@
         {
           "properties": {
             "method": {
-              "const": "EMA"
+              "const": "INDICATOR.EMA"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1000,17 +1045,17 @@
             }
           },
           "default": {
-            "method": "EMA",
+            "method": "INDICATOR.EMA",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1026,11 +1071,11 @@
         {
           "properties": {
             "method": {
-              "const": "RMA"
+              "const": "INDICATOR.RMA"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1046,17 +1091,17 @@
             }
           },
           "default": {
-            "method": "RMA",
+            "method": "INDICATOR.RMA",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1072,11 +1117,11 @@
         {
           "properties": {
             "method": {
-              "const": "WMA"
+              "const": "INDICATOR.WMA"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1092,17 +1137,17 @@
             }
           },
           "default": {
-            "method": "WMA",
+            "method": "INDICATOR.WMA",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1118,11 +1163,11 @@
         {
           "properties": {
             "method": {
-              "const": "HMA"
+              "const": "INDICATOR.HMA"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1138,17 +1183,17 @@
             }
           },
           "default": {
-            "method": "HMA",
+            "method": "INDICATOR.HMA",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1185,11 +1230,11 @@
         {
           "properties": {
             "method": {
-              "const": "RSI"
+              "const": "INDICATOR.RSI"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1205,17 +1250,17 @@
             }
           },
           "default": {
-            "method": "RSI",
+            "method": "INDICATOR.RSI",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1231,11 +1276,11 @@
         {
           "properties": {
             "method": {
-              "const": "ATR"
+              "const": "INDICATOR.ATR"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1257,10 +1302,10 @@
             }
           },
           "default": {
-            "method": "ATR",
+            "method": "INDICATOR.ATR",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
@@ -1283,11 +1328,11 @@
         {
           "properties": {
             "method": {
-              "const": "STDDEV"
+              "const": "INDICATOR.STDDEV"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1300,7 +1345,7 @@
                       "$ref": "#/$defs/seriesAsParameter"
                     },
                     {
-                      "default": "CLOSE"
+                      "default": "MARKET_DATA.CLOSE"
                     }
                   ],
                   "title": "Source",
@@ -1310,17 +1355,17 @@
             }
           },
           "default": {
-            "method": "STDDEV",
+            "method": "INDICATOR.STDDEV",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 20
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1336,11 +1381,11 @@
         {
           "properties": {
             "method": {
-              "const": "HIGHEST"
+              "const": "INDICATOR.HIGHEST"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1356,17 +1401,17 @@
             }
           },
           "default": {
-            "method": "HIGHEST",
+            "method": "INDICATOR.HIGHEST",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1382,11 +1427,11 @@
         {
           "properties": {
             "method": {
-              "const": "LOWEST"
+              "const": "INDICATOR.LOWEST"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1402,17 +1447,17 @@
             }
           },
           "default": {
-            "method": "LOWEST",
+            "method": "INDICATOR.LOWEST",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1428,11 +1473,11 @@
         {
           "properties": {
             "method": {
-              "const": "ROC"
+              "const": "INDICATOR.ROC"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1448,17 +1493,17 @@
             }
           },
           "default": {
-            "method": "ROC",
+            "method": "INDICATOR.ROC",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
                   "value": 14
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1474,11 +1519,11 @@
         {
           "properties": {
             "method": {
-              "const": "RVOL"
+              "const": "INDICATOR.RVOL"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1489,10 +1534,10 @@
             }
           },
           "default": {
-            "method": "RVOL",
+            "method": "INDICATOR.RVOL",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
@@ -1514,7 +1559,7 @@
         {
           "properties": {
             "method": {
-              "const": "TR"
+              "const": "INDICATOR.TR"
             }
           }
         }
@@ -1530,11 +1575,11 @@
         {
           "properties": {
             "method": {
-              "const": "BB"
+              "const": "INDICATOR.BB"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "maType": {
                   "enum": [
@@ -1566,10 +1611,10 @@
             }
           },
           "default": {
-            "method": "BB",
+            "method": "INDICATOR.BB",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
@@ -1577,7 +1622,7 @@
                 }
               },
               "stddev": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "StdDev",
                   "representation": "Decimal",
@@ -1585,7 +1630,7 @@
                 }
               },
               "maType": "SMA",
-              "maSource": "CLOSE"
+              "maSource": "MARKET_DATA.CLOSE"
             }
           }
         }
@@ -1601,11 +1646,11 @@
         {
           "properties": {
             "method": {
-              "const": "KC"
+              "const": "INDICATOR.KC"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "maSource": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1651,11 +1696,11 @@
             }
           },
           "default": {
-            "method": "KC",
+            "method": "INDICATOR.KC",
             "params": {
-              "maSource": "CLOSE",
+              "maSource": "MARKET_DATA.CLOSE",
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
@@ -1665,7 +1710,7 @@
               "maMethodType": "SMA",
               "bandMethodType": "ATR",
               "bandAtrPeriod": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Band ATR Period",
                   "representation": "UnsignedInteger",
@@ -1673,7 +1718,7 @@
                 }
               },
               "multiplier": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Multiplier",
                   "representation": "Decimal",
@@ -1695,11 +1740,11 @@
         {
           "properties": {
             "method": {
-              "const": "DC"
+              "const": "INDICATOR.DC"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1710,10 +1755,10 @@
             }
           },
           "default": {
-            "method": "DC",
+            "method": "INDICATOR.DC",
             "params": {
               "period": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Period",
                   "representation": "UnsignedInteger",
@@ -1735,11 +1780,11 @@
         {
           "properties": {
             "method": {
-              "const": "MACD"
+              "const": "INDICATOR.MACD"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "fastPeriod": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1765,10 +1810,10 @@
             }
           },
           "default": {
-            "method": "MACD",
+            "method": "INDICATOR.MACD",
             "params": {
               "fastPeriod": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Fast Period",
                   "representation": "UnsignedInteger",
@@ -1776,7 +1821,7 @@
                 }
               },
               "slowPeriod": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Slow Period",
                   "representation": "UnsignedInteger",
@@ -1784,19 +1829,19 @@
                 }
               },
               "signalPeriod": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "Signal Period",
                   "representation": "UnsignedInteger",
                   "value": 9
                 }
               },
-              "source": "CLOSE"
+              "source": "MARKET_DATA.CLOSE"
             }
           }
         }
       ],
-      "title": "MACD",
+      "title": "INDICATOR.MACD",
       "description": "Calculates a multi-output MACD series with MACD line, signal line, and histogram."
     },
     "stochMethod": {
@@ -1807,11 +1852,11 @@
         {
           "properties": {
             "method": {
-              "const": "STOCH"
+              "const": "INDICATOR.STOCH"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "kPeriod": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1843,41 +1888,17 @@
                   "title": "close",
                   "description": "Series used as the close input."
                 }
-              }
+              },
+              "required": [
+                "kPeriod",
+                "kSmooth",
+                "dPeriod"
+              ]
             }
           },
-          "default": {
-            "method": "STOCH",
-            "params": {
-              "kPeriod": {
-                "method": "INPUT",
-                "params": {
-                  "label": "K Period",
-                  "representation": "UnsignedInteger",
-                  "value": 14
-                }
-              },
-              "kSmooth": {
-                "method": "INPUT",
-                "params": {
-                  "label": "K Smooth",
-                  "representation": "UnsignedInteger",
-                  "value": 3
-                }
-              },
-              "dPeriod": {
-                "method": "INPUT",
-                "params": {
-                  "label": "D Period",
-                  "representation": "UnsignedInteger",
-                  "value": 3
-                }
-              },
-              "high": "HIGH",
-              "low": "LOW",
-              "close": "CLOSE"
-            }
-          }
+          "required": [
+            "params"
+          ]
         }
       ],
       "title": "Stochastic Oscillator",
@@ -1891,11 +1912,11 @@
         {
           "properties": {
             "method": {
-              "const": "STOCH_RSI"
+              "const": "INDICATOR.STOCH_RSI"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "kPeriod": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -1926,10 +1947,10 @@
             }
           },
           "default": {
-            "method": "STOCH_RSI",
+            "method": "INDICATOR.STOCH_RSI",
             "params": {
               "kPeriod": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "K Period",
                   "representation": "UnsignedInteger",
@@ -1937,7 +1958,7 @@
                 }
               },
               "kSmooth": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "K Smooth",
                   "representation": "UnsignedInteger",
@@ -1945,16 +1966,16 @@
                 }
               },
               "dPeriod": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "D Period",
                   "representation": "UnsignedInteger",
                   "value": 3
                 }
               },
-              "rsiSource": "CLOSE",
+              "rsiSource": "MARKET_DATA.CLOSE",
               "rsiPeriod": {
-                "method": "INPUT",
+                "method": "INPUT.NUMERIC",
                 "params": {
                   "label": "RSI Period",
                   "representation": "UnsignedInteger",
@@ -1976,21 +1997,21 @@
         {
           "properties": {
             "method": {
-              "const": "ADD"
+              "const": "OPERATOR.ADD"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "augend": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Augend",
-                  "description": "First numeric input to add. Prefer SERIES for named series and plain numbers for constants."
+                  "description": "First numeric input to add. Prefer SERIES.REFERENCE for named series and plain numbers for constants."
                 },
                 "addend": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Addend",
-                  "description": "Second numeric input to add. Prefer SERIES for named series and plain numbers for constants."
+                  "description": "Second numeric input to add. Prefer SERIES.REFERENCE for named series and plain numbers for constants."
                 }
               },
               "required": [
@@ -1998,7 +2019,7 @@
                 "addend"
               ],
               "title": "Parameters",
-              "description": "Parameters for addition.\n\nAuthoring preference (IMPORTANT for AI generation):\n1. Prefer SERIES for named series inputs.\n2. Prefer plain numbers for constants.\n3. Prefer naming reusable arithmetic expressions in top-level \u0027series\u0027 instead of repeating them inline."
+              "description": "Parameters for addition.\n\nAuthoring preference (IMPORTANT for AI generation):\n1. Prefer SERIES.REFERENCE for named series inputs.\n2. Prefer plain numbers for constants.\n3. Prefer naming reusable arithmetic expressions in top-level \u0027series\u0027 instead of repeating them inline."
             }
           },
           "required": [
@@ -2010,10 +2031,10 @@
       "description": "Returns the sum of two numeric inputs.",
       "examples": [
         {
-          "method": "ADD",
+          "method": "OPERATOR.ADD",
           "params": {
             "augend": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "fast_ema"
               }
@@ -2031,21 +2052,21 @@
         {
           "properties": {
             "method": {
-              "const": "SUBTRACT"
+              "const": "OPERATOR.SUBTRACT"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "minuend": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Minuend",
-                  "description": "Value to subtract from. Prefer SERIES for named series."
+                  "description": "Value to subtract from. Prefer SERIES.REFERENCE for named series."
                 },
                 "subtrahend": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Subtrahend",
-                  "description": "Value to subtract. Prefer SERIES for named series and numbers for constants."
+                  "description": "Value to subtract. Prefer SERIES.REFERENCE for named series and numbers for constants."
                 }
               },
               "required": [
@@ -2065,11 +2086,11 @@
       "description": "Returns the result of subtracting one numeric input from another.",
       "examples": [
         {
-          "method": "SUBTRACT",
+          "method": "OPERATOR.SUBTRACT",
           "params": {
-            "minuend": "CLOSE",
+            "minuend": "MARKET_DATA.CLOSE",
             "subtrahend": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "slow_ema"
               }
@@ -2086,11 +2107,11 @@
         {
           "properties": {
             "method": {
-              "const": "MULTIPLY"
+              "const": "OPERATOR.MULTIPLY"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "multiplicand": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -2108,7 +2129,7 @@
                 "multiplier"
               ],
               "title": "Parameters",
-              "description": "Parameters for multiplication. Prefer SERIES for named series and plain numbers for constants such as 2, 0.5, or 100."
+              "description": "Parameters for multiplication. Prefer SERIES.REFERENCE for named series and plain numbers for constants such as 2, 0.5, or 100."
             }
           },
           "required": [
@@ -2120,10 +2141,10 @@
       "description": "Returns the product of two numeric inputs.",
       "examples": [
         {
-          "method": "MULTIPLY",
+          "method": "OPERATOR.MULTIPLY",
           "params": {
             "multiplicand": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "atr_14"
               }
@@ -2141,11 +2162,11 @@
         {
           "properties": {
             "method": {
-              "const": "DIVIDE"
+              "const": "OPERATOR.DIVIDE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "dividend": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -2163,7 +2184,7 @@
                 "divisor"
               ],
               "title": "Parameters",
-              "description": "Parameters for division. Prefer SERIES for named series and plain numbers for constants."
+              "description": "Parameters for division. Prefer SERIES.REFERENCE for named series and plain numbers for constants."
             }
           },
           "required": [
@@ -2175,10 +2196,10 @@
       "description": "Returns one numeric input divided by another.",
       "examples": [
         {
-          "method": "DIVIDE",
+          "method": "OPERATOR.DIVIDE",
           "params": {
             "dividend": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "price_spread"
               }
@@ -2196,16 +2217,16 @@
         {
           "properties": {
             "method": {
-              "const": "NEGATE"
+              "const": "OPERATOR.NEGATE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "operand": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Operand",
-                  "description": "Numeric value to multiply by -1. Prefer SERIES for named series."
+                  "description": "Numeric value to multiply by -1. Prefer SERIES.REFERENCE for named series."
                 }
               },
               "required": [
@@ -2224,10 +2245,10 @@
       "description": "Returns the negative of a numeric input.",
       "examples": [
         {
-          "method": "NEGATE",
+          "method": "OPERATOR.NEGATE",
           "params": {
             "operand": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "momentum"
               }
@@ -2244,11 +2265,11 @@
         {
           "properties": {
             "method": {
-              "const": "SQRT"
+              "const": "OPERATOR.SQRT"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "operand": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -2272,10 +2293,10 @@
       "description": "Returns the square root of a numeric input.",
       "examples": [
         {
-          "method": "SQRT",
+          "method": "OPERATOR.SQRT",
           "params": {
             "operand": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "variance_like_series"
               }
@@ -2283,6 +2304,79 @@
           }
         }
       ]
+    },
+    "unaryScalarMethod": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/baseMethod"
+        },
+        {
+          "properties": {
+            "method": {
+              "enum": [
+                "OPERATOR.ABS",
+                "OPERATOR.POSITIVE_PART",
+                "OPERATOR.NEGATIVE_PART"
+              ]
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "operand": {
+                  "$ref": "#/$defs/seriesAsParameter"
+                }
+              },
+              "required": [
+                "operand"
+              ]
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ],
+      "title": "Unary Scalar Operator",
+      "description": "Applies absolute-value or positive/negative-part extraction to one numeric operand."
+    },
+    "extremaMethod": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/baseMethod"
+        },
+        {
+          "properties": {
+            "method": {
+              "enum": [
+                "OPERATOR.MAX",
+                "OPERATOR.MIN"
+              ]
+            },
+            "params": {
+              "type": "object",
+              "additionalProperties": true,
+              "properties": {
+                "left": {
+                  "$ref": "#/$defs/seriesAsParameter"
+                },
+                "right": {
+                  "$ref": "#/$defs/seriesAsParameter"
+                }
+              },
+              "required": [
+                "left",
+                "right"
+              ]
+            }
+          },
+          "required": [
+            "params"
+          ]
+        }
+      ],
+      "title": "Extrema Operator",
+      "description": "Returns the maximum or minimum of two numeric operands."
     },
     "changeMethod": {
       "allOf": [
@@ -2292,16 +2386,16 @@
         {
           "properties": {
             "method": {
-              "const": "CHANGE"
+              "const": "OPERATOR.CHANGE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "source": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Source",
-                  "description": "Numeric source whose bar-to-bar change is calculated. Prefer SERIES for named series and quote shorthand for raw OHLCV inputs."
+                  "description": "Numeric source whose bar-to-bar change is calculated. Prefer SERIES.REFERENCE for named series and exact method-ID shorthand for raw OHLCV inputs."
                 }
               },
               "title": "Parameters",
@@ -2313,17 +2407,17 @@
       "title": "Change",
       "description": "Returns the bar-to-bar difference of a numeric source.",
       "default": {
-        "method": "CHANGE",
+        "method": "OPERATOR.CHANGE",
         "params": {
-          "source": "CLOSE"
+          "source": "MARKET_DATA.CLOSE"
         }
       },
       "examples": [
         {
-          "method": "CHANGE",
+          "method": "OPERATOR.CHANGE",
           "params": {
             "source": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "fast_ema"
               }
@@ -2340,11 +2434,11 @@
         {
           "properties": {
             "method": {
-              "const": "ABS_DIFF"
+              "const": "OPERATOR.ABS_DIFF"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "minuend": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -2362,7 +2456,7 @@
                 "subtrahend"
               ],
               "title": "Parameters",
-              "description": "Parameters for absolute difference. Prefer SERIES for named series and numbers for constants."
+              "description": "Parameters for absolute difference. Prefer SERIES.REFERENCE for named series and numbers for constants."
             }
           },
           "required": [
@@ -2374,11 +2468,11 @@
       "description": "Returns the absolute value of the difference between two numeric inputs.",
       "examples": [
         {
-          "method": "ABS_DIFF",
+          "method": "OPERATOR.ABS_DIFF",
           "params": {
-            "minuend": "CLOSE",
+            "minuend": "MARKET_DATA.CLOSE",
             "subtrahend": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "slow_ema"
               }
@@ -2395,11 +2489,11 @@
         {
           "properties": {
             "method": {
-              "const": "PERCENTAGE"
+              "const": "OPERATOR.PERCENTAGE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "base": {
                   "allOf": [
@@ -2407,11 +2501,11 @@
                       "$ref": "#/$defs/seriesAsParameter"
                     },
                     {
-                      "default": "CLOSE"
+                      "default": "MARKET_DATA.CLOSE"
                     }
                   ],
                   "title": "Base",
-                  "description": "Base numeric input that the percentage is applied to. Prefer quote shorthand for direct OHLCV input and SERIES for named series."
+                  "description": "Base numeric input that the percentage is applied to. Prefer exact market-data shorthand for direct OHLCV input and SERIES.REFERENCE for named series."
                 },
                 "percent": {
                   "type": "number",
@@ -2419,33 +2513,27 @@
                   "description": "Percentage amount to apply, such as 2 for 2%."
                 }
               },
-              "required": [
-                "percent"
-              ],
               "title": "Parameters",
               "description": "Parameters for percentage-of-base calculation. This is commonly used for offsets, thresholds, and derived levels."
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Percentage of Base",
       "description": "Returns a percentage of a base numeric input.",
       "examples": [
         {
-          "method": "PERCENTAGE",
+          "method": "OPERATOR.PERCENTAGE",
           "params": {
-            "base": "CLOSE",
+            "base": "MARKET_DATA.CLOSE",
             "percent": 2
           }
         },
         {
-          "method": "PERCENTAGE",
+          "method": "OPERATOR.PERCENTAGE",
           "params": {
             "base": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "atr_14"
               }
@@ -2464,28 +2552,22 @@
           "properties": {
             "method": {
               "enum": [
-                "SL_AMOUNT",
-                "TP_AMOUNT"
+                "STOP_LOSS.AMOUNT",
+                "TAKE_PROFIT.AMOUNT"
               ]
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "amount": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Amount",
                   "description": "Absolute price distance from the entry price."
                 }
-              },
-              "required": [
-                "amount"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Stop/Target Amount",
@@ -2500,28 +2582,22 @@
           "properties": {
             "method": {
               "enum": [
-                "SL_PERCENT",
-                "TP_PERCENT"
+                "STOP_LOSS.PERCENT",
+                "TAKE_PROFIT.PERCENT"
               ]
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "percent": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Percent",
                   "description": "Percentage distance from the entry price, such as 10 for 10%."
                 }
-              },
-              "required": [
-                "percent"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Stop/Target Percentage",
@@ -2536,13 +2612,13 @@
           "properties": {
             "method": {
               "enum": [
-                "SL_ATR",
-                "TP_ATR"
+                "STOP_LOSS.ATR",
+                "TAKE_PROFIT.ATR"
               ]
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -2565,16 +2641,9 @@
                   "title": "Smoothing Type",
                   "description": "Moving-average smoothing method used to smooth true range into ATR."
                 }
-              },
-              "required": [
-                "period",
-                "multiplier"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Stop/Target ATR",
@@ -2588,26 +2657,20 @@
         {
           "properties": {
             "method": {
-              "const": "R_DISTANCE_AMOUNT"
+              "const": "RISK_DISTANCE.AMOUNT"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "amount": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Amount",
                   "description": "Positive absolute 1R price distance."
                 }
-              },
-              "required": [
-                "amount"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Risk Distance Amount"
@@ -2620,26 +2683,20 @@
         {
           "properties": {
             "method": {
-              "const": "R_DISTANCE_PERCENTAGE"
+              "const": "RISK_DISTANCE.PERCENT"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "percentage": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Percentage",
                   "description": "Positive percentage of the active position reference price."
                 }
-              },
-              "required": [
-                "percentage"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Risk Distance Percentage"
@@ -2652,11 +2709,11 @@
         {
           "properties": {
             "method": {
-              "const": "R_DISTANCE_ATR"
+              "const": "RISK_DISTANCE.ATR"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "period": {
                   "$ref": "#/$defs/seriesAsParameter"
@@ -2673,16 +2730,9 @@
                     "HMA"
                   ]
                 }
-              },
-              "required": [
-                "period",
-                "multiplier"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Risk Distance ATR"
@@ -2695,7 +2745,7 @@
         {
           "properties": {
             "method": {
-              "const": "SL_1R"
+              "const": "STOP_LOSS.ONE_R"
             },
             "params": false
           }
@@ -2712,26 +2762,20 @@
         {
           "properties": {
             "method": {
-              "const": "SL_R_MULTIPLE"
+              "const": "STOP_LOSS.R_MULTIPLE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "multiple": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Multiple",
                   "description": "Positive risk multiple of the explicit riskDistance."
                 }
-              },
-              "required": [
-                "multiple"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Stop Loss R Multiple",
@@ -2745,26 +2789,20 @@
         {
           "properties": {
             "method": {
-              "const": "TP_R_MULTIPLE"
+              "const": "TAKE_PROFIT.R_MULTIPLE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "multiple": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Multiple",
                   "description": "Positive reward multiple of the explicit riskDistance."
                 }
-              },
-              "required": [
-                "multiple"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Take Profit R Multiple",
@@ -2779,17 +2817,17 @@
           "properties": {
             "method": {
               "enum": [
-                "INITIAL_ENTRY_PRICE",
-                "LATEST_ENTRY_PRICE",
-                "AVERAGE_PRICE",
-                "STOP_TARGET_REF_PRICE",
-                "POSITION_DIRECTION",
-                "PYRAMIDING_LAYER"
+                "POSITION.INITIAL_ENTRY_PRICE",
+                "POSITION.LATEST_ENTRY_PRICE",
+                "POSITION.AVERAGE_PRICE",
+                "POSITION.STOP_TARGET_REF_PRICE",
+                "POSITION.DIRECTION",
+                "POSITION.PYRAMIDING_LAYER"
               ]
             },
             "params": {
               "type": "object",
-              "additionalProperties": false
+              "additionalProperties": true
             }
           }
         }
@@ -2805,11 +2843,11 @@
         {
           "properties": {
             "method": {
-              "const": "POSITION_R_MULTIPLE"
+              "const": "POSITION.R_MULTIPLE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "source": {
                   "$ref": "#/$defs/seriesAsParameter",
@@ -2845,6 +2883,9 @@
           "$ref": "#/$defs/lookbackMethod"
         },
         {
+          "$ref": "#/$defs/callMethod"
+        },
+        {
           "$ref": "#/$defs/inputMethod"
         },
         {
@@ -2855,6 +2896,9 @@
         },
         {
           "$ref": "#/$defs/dataMethod"
+        },
+        {
+          "$ref": "#/$defs/externFieldMethod"
         },
         {
           "$ref": "#/$defs/equityMethod"
@@ -2929,6 +2973,12 @@
           "$ref": "#/$defs/sqrtMethod"
         },
         {
+          "$ref": "#/$defs/unaryScalarMethod"
+        },
+        {
+          "$ref": "#/$defs/extremaMethod"
+        },
+        {
           "$ref": "#/$defs/changeMethod"
         },
         {
@@ -2971,6 +3021,9 @@
           "$ref": "#/$defs/comparisonMethod"
         },
         {
+          "$ref": "#/$defs/offsetComparisonMethod"
+        },
+        {
           "$ref": "#/$defs/fixedMethod"
         },
         {
@@ -2981,10 +3034,12 @@
         }
       ],
       "title": "Series Definition",
-      "description": "Any valid Pludux series definition. This can be a raw market series, indicator, transformation, arithmetic series, SELECT_OUTPUT chain, SERIES reference, or a signal method used as a numeric series. When a signal method is used in series context, true is coerced to 1 and false is coerced to 0."
+      "description": "Any valid Pludux series definition. This can be raw market data, an indicator, transformation, arithmetic expression, OPERATOR.SELECT_OUTPUT chain, SERIES.REFERENCE object, or a condition method used numerically. In numeric series context, true is 1 and false is 0."
     },
     "signalAsParameter": {
       "oneOf": [
+        { "$ref": "#/$defs/callMethod" },
+        { "$ref": "#/$defs/externFieldMethod" },
         {
           "$ref": "#/$defs/signals"
         },
@@ -3004,32 +3059,25 @@
           "properties": {
             "method": {
               "enum": [
-                "ALL_OF",
-                "ANY_OF"
+                "LOGIC.ALL_OF",
+                "LOGIC.ANY_OF"
               ]
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "items": {
                   "type": "array",
-                  "minItems": 1,
                   "items": {
                     "$ref": "#/$defs/signalAsParameter"
                   },
                   "title": "Items",
                   "description": "Signal list to combine. ALL_OF requires every item to be true. ANY_OF requires at least one item to be true."
                 }
-              },
-              "required": [
-                "items"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Composite Signal",
@@ -3044,29 +3092,29 @@
           "properties": {
             "method": {
               "enum": [
-                "LESS_THAN",
-                "LESS_EQUAL",
-                "GREATER_THAN",
-                "GREATER_EQUAL",
-                "EQUAL",
-                "NOT_EQUAL"
+                "COMPARISON.LESS_THAN",
+                "COMPARISON.LESS_EQUAL",
+                "COMPARISON.GREATER_THAN",
+                "COMPARISON.GREATER_EQUAL",
+                "COMPARISON.EQUAL",
+                "COMPARISON.NOT_EQUAL"
               ],
               "title": "Comparison Method",
               "description": "Comparison operator applied to two numeric inputs."
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "target": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Target",
-                  "description": "Left-hand numeric input being compared. For AI-generated strategies, prefer SERIES when referring to a previously defined named series. Raw quote shorthand like \"CLOSE\" is fine for direct market inputs. Avoid repeating complex inline indicator expressions here if they can be defined once in top-level \u0027series\u0027 and reused."
+                  "description": "Left-hand numeric input being compared. Prefer a SERIES.REFERENCE object for a named top-level series. Exact shorthand such as \"MARKET_DATA.CLOSE\" is valid for direct market inputs. Avoid repeating complex inline indicator expressions when they can be defined once and reused."
                 },
                 "threshold": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Threshold",
-                  "description": "Right-hand numeric input used as the comparison reference. This can be a constant number, raw quote shorthand, another indicator output, or SERIES. Prefer constants for fixed thresholds such as 30, 50, or 70. Prefer SERIES when the threshold comes from another named series."
+                  "description": "Right-hand numeric input used as the comparison reference. It can be a constant, exact market-data shorthand, another indicator output, or SERIES.REFERENCE. Prefer constants for fixed thresholds and SERIES.REFERENCE for named series."
                 }
               },
               "required": [
@@ -3074,7 +3122,7 @@
                 "threshold"
               ],
               "title": "Parameters",
-              "description": "Parameters for a numeric comparison signal.\n\nAuthoring preference (IMPORTANT for AI generation):\n1. Prefer SERIES when either side refers to a named series.\n2. Prefer plain numbers for fixed thresholds.\n3. Prefer quote shorthand only for direct OHLCV inputs.\n4. Prefer reusing named series instead of repeating inline indicator expressions.\n\nDiscouraged but valid:\n- Comparing a complex inline indicator on one side when the same logic is reused elsewhere.\n- Mixing shorthand and nested styles inconsistently across the same strategy."
+              "description": "Parameters for a numeric comparison signal.\n\nAuthoring preference (IMPORTANT for AI generation):\n1. Prefer SERIES.REFERENCE when either side refers to a named series.\n2. Prefer plain numbers for fixed thresholds.\n3. Prefer exact method-ID shorthand only for direct OHLCV inputs.\n4. Reuse named series instead of repeating inline indicator expressions."
             }
           },
           "required": [
@@ -3083,13 +3131,13 @@
         }
       ],
       "title": "Comparison Signal",
-      "description": "Boolean signal that compares two numeric values or series over time. Use this for threshold logic such as RSI \u003c 30, CLOSE \u003e EMA, or one named series compared to another.",
+      "description": "Boolean signal that compares two numeric values or series over time. Use this for threshold logic such as INDICATOR.RSI \u003c 30, MARKET_DATA.CLOSE \u003e INDICATOR.EMA, or one named series compared to another.",
       "examples": [
         {
-          "method": "LESS_EQUAL",
+          "method": "COMPARISON.LESS_EQUAL",
           "params": {
             "target": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "rsi_14"
               }
@@ -3098,11 +3146,11 @@
           }
         },
         {
-          "method": "GREATER_THAN",
+          "method": "COMPARISON.GREATER_THAN",
           "params": {
-            "target": "CLOSE",
+            "target": "MARKET_DATA.CLOSE",
             "threshold": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "fast_ema"
               }
@@ -3110,6 +3158,51 @@
           }
         }
       ]
+    },
+    "offsetComparisonMethod": {
+      "allOf": [
+        { "$ref": "#/$defs/baseMethod" },
+        {
+          "if": {
+            "required": ["method"],
+            "properties": {
+              "method": {
+                "enum": [
+                  "COMPARISON.ABOVE_BY",
+                  "COMPARISON.ABOVE_BY_PERCENT",
+                  "COMPARISON.BELOW_BY",
+                  "COMPARISON.BELOW_BY_PERCENT"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": ["params"],
+            "properties": {
+              "params": {
+                "type": "object",
+                "properties": {
+                  "target": { "$ref": "#/$defs/seriesAsParameter" },
+                  "reference": { "$ref": "#/$defs/seriesAsParameter" },
+                  "gap": { "$ref": "#/$defs/seriesAsParameter" },
+                  "percent": { "$ref": "#/$defs/seriesAsParameter" }
+                },
+                "required": ["target", "reference"]
+              }
+            },
+            "if": {
+              "properties": {
+                "method": { "enum": ["COMPARISON.ABOVE_BY", "COMPARISON.BELOW_BY"] }
+              }
+            },
+            "then": { "properties": { "params": { "required": ["gap"] } } },
+            "else": { "properties": { "params": { "required": ["percent"] } } }
+          },
+          "else": false
+        }
+      ],
+      "title": "Offset Comparison Signal",
+      "description": "True when the target is at least the given gap or percentage above or below the reference."
     },
     "crossMethod": {
       "allOf": [
@@ -3120,25 +3213,25 @@
           "properties": {
             "method": {
               "enum": [
-                "CROSSOVER",
-                "CROSSUNDER"
+                "COMPARISON.CROSSOVER",
+                "COMPARISON.CROSSUNDER"
               ],
               "title": "Cross Method",
               "description": "Detects when one numeric series crosses above or below another."
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "value": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Value",
-                  "description": "The changing numeric series being tested for a cross. For AI-generated strategies, this should usually be a price source, an indicator output, or SERIES referring to a named series."
+                  "description": "The changing numeric series being tested for a cross. This is usually market data, an indicator output, or SERIES.REFERENCE for a named series."
                 },
                 "baseline": {
                   "$ref": "#/$defs/seriesAsParameter",
                   "title": "Baseline",
-                  "description": "The numeric reference that \u0027value\u0027 is checked against. This is commonly another named indicator output via SERIES, a raw quote series, or a constant threshold."
+                  "description": "The numeric reference that \u0027value\u0027 is checked against. This is commonly another named indicator output via SERIES.REFERENCE, exact market-data shorthand, or a constant threshold."
                 }
               },
               "required": [
@@ -3146,7 +3239,7 @@
                 "baseline"
               ],
               "title": "Parameters",
-              "description": "Parameters for a cross signal.\n\nAuthoring preference (IMPORTANT for AI generation):\n1. Prefer SERIES when crossing one named series against another named series.\n2. Prefer quote shorthand only for direct OHLCV inputs.\n3. Prefer defining reusable indicators in top-level \u0027series\u0027 and then crossing their SERIES outputs.\n4. Use constants only when intentionally crossing against a fixed level.\n\nDiscouraged but valid:\n- Repeating inline indicator expressions inside CROSSOVER or CROSSUNDER when they could be named once and reused."
+              "description": "Parameters for a cross signal.\n\nAuthoring preference (IMPORTANT for AI generation):\n1. Prefer SERIES.REFERENCE when crossing named series.\n2. Prefer exact method-ID shorthand only for direct OHLCV inputs.\n3. Define reusable indicators in top-level \u0027series\u0027 and cross their SERIES.REFERENCE outputs.\n4. Use constants only for an intentional fixed level."
             }
           },
           "required": [
@@ -3158,16 +3251,16 @@
       "description": "Boolean signal that detects when one numeric series crosses above or below another numeric series or level.",
       "examples": [
         {
-          "method": "CROSSOVER",
+          "method": "COMPARISON.CROSSOVER",
           "params": {
             "value": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "fast_ema"
               }
             },
             "baseline": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "slow_ema"
               }
@@ -3175,11 +3268,11 @@
           }
         },
         {
-          "method": "CROSSUNDER",
+          "method": "COMPARISON.CROSSUNDER",
           "params": {
-            "value": "CLOSE",
+            "value": "MARKET_DATA.CLOSE",
             "baseline": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "bb_upper"
               }
@@ -3197,8 +3290,8 @@
           "properties": {
             "method": {
               "enum": [
-                "ALWAYS",
-                "NEVER"
+                "LOGIC.ALWAYS",
+                "LOGIC.NEVER"
               ]
             }
           }
@@ -3216,14 +3309,14 @@
           "properties": {
             "method": {
               "enum": [
-                "AND",
-                "OR",
-                "XOR"
+                "LOGIC.AND",
+                "LOGIC.OR",
+                "LOGIC.XOR"
               ]
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "firstCondition": {
                   "$ref": "#/$defs/signalAsParameter",
@@ -3259,12 +3352,12 @@
           "properties": {
             "method": {
               "enum": [
-                "NOT"
+                "LOGIC.NOT"
               ]
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "condition": {
                   "$ref": "#/$defs/signalAsParameter",
@@ -3295,6 +3388,9 @@
         },
         {
           "$ref": "#/$defs/comparisonMethod"
+        },
+        {
+          "$ref": "#/$defs/offsetComparisonMethod"
         },
         {
           "$ref": "#/$defs/fixedMethod"
@@ -3524,11 +3620,11 @@
         {
           "properties": {
             "method": {
-              "const": "SERIES"
+              "const": "PLOT_SOURCE.SERIES"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "name": {
                   "type": "string",
@@ -3536,15 +3632,9 @@
                   "title": "Series Name",
                   "description": "Name of the top-level series to plot."
                 }
-              },
-              "required": [
-                "name"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Series Plot Source",
@@ -3558,26 +3648,20 @@
         {
           "properties": {
             "method": {
-              "const": "CONSTANT"
+              "const": "PLOT_SOURCE.CONSTANT"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "value": {
                   "type": "number",
                   "title": "Value",
                   "description": "Constant value to plot."
                 }
-              },
-              "required": [
-                "value"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Constant Plot Source",
@@ -3591,11 +3675,11 @@
         {
           "properties": {
             "method": {
-              "const": "LINE"
+              "const": "PLOT.LINE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "source": {
                   "$ref": "#/$defs/plotSource",
@@ -3607,15 +3691,9 @@
                   "title": "Color",
                   "description": "Optional color override for this plot item."
                 }
-              },
-              "required": [
-                "source"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Line Plot",
@@ -3629,11 +3707,11 @@
         {
           "properties": {
             "method": {
-              "const": "HLINE"
+              "const": "PLOT.HLINE"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "level": {
                   "type": "number",
@@ -3645,15 +3723,9 @@
                   "title": "Color",
                   "description": "Optional color override for this plot item."
                 }
-              },
-              "required": [
-                "level"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Horizontal Line Plot",
@@ -3667,11 +3739,11 @@
         {
           "properties": {
             "method": {
-              "const": "HISTOGRAM"
+              "const": "PLOT.HISTOGRAM"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "source": {
                   "$ref": "#/$defs/plotSource",
@@ -3683,15 +3755,9 @@
                   "title": "Color",
                   "description": "Optional color override for this plot item."
                 }
-              },
-              "required": [
-                "source"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Histogram Plot",
@@ -3705,11 +3771,11 @@
         {
           "properties": {
             "method": {
-              "const": "MOMENTUM_HISTOGRAM"
+              "const": "PLOT.MOMENTUM_HISTOGRAM"
             },
             "params": {
               "type": "object",
-              "additionalProperties": false,
+              "additionalProperties": true,
               "properties": {
                 "source": {
                   "$ref": "#/$defs/plotSource",
@@ -3736,19 +3802,9 @@
                   "title": "Negative Rising Color",
                   "description": "Color for negative bars whose value is rising."
                 }
-              },
-              "required": [
-                "source",
-                "positiveRisingColor",
-                "positiveFallingColor",
-                "negativeFallingColor",
-                "negativeRisingColor"
-              ]
+              }
             }
-          },
-          "required": [
-            "params"
-          ]
+          }
         }
       ],
       "title": "Momentum Histogram Plot",
@@ -3774,7 +3830,7 @@
     },
     "plotGroup": {
       "type": "object",
-      "additionalProperties": false,
+      "additionalProperties": true,
       "properties": {
         "label": {
           "type": "string",
@@ -3789,7 +3845,6 @@
         },
         "items": {
           "type": "array",
-          "minItems": 1,
           "items": {
             "$ref": "#/$defs/plotItem"
           },
@@ -3797,9 +3852,6 @@
           "description": "Plot items included in this group."
         }
       },
-      "required": [
-        "items"
-      ],
       "title": "Plot Group",
       "description": "A group of one or more plot items, optionally overlaid on price."
     }
@@ -3807,44 +3859,41 @@
   "description": "Schema for a Pludux backtest strategy file. This schema is designed to be machine-validatable and AI-friendly so an AI can generate complete strategy JSON files with named series, inline numeric inputs, signals, trading rules, and optional chart plots. Use SERIES to reference a named series. For numeric inputs, specify representation (Decimal, SignedInteger, or UnsignedInteger) to constrain how values are formatted and displayed.",
   "examples": [
     {
-      "version": 2,
-      "execution": {
-        "intrabarPath": "CANDLE_DIRECTION"
-      },
+      "version": 1,
       "series": {
         "fast_ema": {
-          "method": "EMA",
+          "method": "INDICATOR.EMA",
           "params": {
             "period": {
-              "method": "INPUT",
+              "method": "INPUT.NUMERIC",
               "params": {
                 "label": "Period",
                 "representation": "UnsignedInteger",
                 "value": 20
               }
             },
-            "source": "CLOSE"
+            "source": "MARKET_DATA.CLOSE"
           }
         },
         "slow_ema": {
-          "method": "EMA",
+          "method": "INDICATOR.EMA",
           "params": {
             "period": {
-              "method": "INPUT",
+              "method": "INPUT.NUMERIC",
               "params": {
                 "label": "Period",
                 "representation": "UnsignedInteger",
                 "value": 50
               }
             },
-            "source": "CLOSE"
+            "source": "MARKET_DATA.CLOSE"
           }
         },
         "bbands": {
-          "method": "BB",
+          "method": "INDICATOR.BB",
           "params": {
             "period": {
-              "method": "INPUT",
+              "method": "INPUT.NUMERIC",
               "params": {
                 "label": "Period",
                 "representation": "UnsignedInteger",
@@ -3852,22 +3901,22 @@
               }
             },
             "stddev": {
-              "method": "INPUT",
+              "method": "INPUT.NUMERIC",
               "params": {
                 "label": "StdDev",
                 "representation": "Decimal",
                 "value": 2
               }
             },
-            "maSource": "CLOSE"
+            "maSource": "MARKET_DATA.CLOSE"
           }
         },
         "bb_upper": {
-          "method": "SELECT_OUTPUT",
+          "method": "OPERATOR.SELECT_OUTPUT",
           "params": {
             "output": "upper-band",
             "source": {
-              "method": "SERIES",
+              "method": "SERIES.REFERENCE",
               "params": {
                 "name": "bbands"
               }
@@ -3879,23 +3928,24 @@
         "long": {
           "entry": {
             "signal": {
-              "method": "CROSSOVER",
+              "method": "COMPARISON.CROSSOVER",
               "params": {
                 "value": {
-                  "method": "SERIES",
+                  "method": "SERIES.REFERENCE",
                   "params": {
                     "name": "fast_ema"
                   }
                 },
                 "baseline": {
-                  "method": "SERIES",
+                  "method": "SERIES.REFERENCE",
                   "params": {
                     "name": "slow_ema"
                   }
                 }
               }
             },
-            "timing": "NEXT_OPEN"
+            "price": { "method": "MARKET_DATA.OPEN" },
+            "assetLookback": 1
           },
           "exits": {
             "activation": "SIMULTANEOUS",
@@ -3903,37 +3953,38 @@
               {
                 "enabled": true,
                 "signal": {
-                  "method": "CROSSUNDER",
+                  "method": "COMPARISON.CROSSUNDER",
                   "params": {
                     "value": {
-                      "method": "SERIES",
+                      "method": "SERIES.REFERENCE",
                       "params": {
                         "name": "fast_ema"
                       }
                     },
                     "baseline": {
-                      "method": "SERIES",
+                      "method": "SERIES.REFERENCE",
                       "params": {
                         "name": "slow_ema"
                       }
                     }
                   }
                 },
-                "timing": "NEXT_OPEN"
+                "price": { "method": "MARKET_DATA.OPEN" },
+                "assetLookback": 1
               }
             ]
           },
           "riskDistance": {
-            "method": "R_DISTANCE_ATR",
+            "method": "RISK_DISTANCE.ATR",
             "params": {
               "period": {
-                "method": "VALUE",
+                "method": "VALUE.CONSTANT",
                 "params": {
                   "value": 14
                 }
               },
               "multiplier": {
-                "method": "VALUE",
+                "method": "VALUE.CONSTANT",
                 "params": {
                   "value": 2
                 }
@@ -3948,7 +3999,7 @@
                 "enabled": true,
                 "trailing": false,
                 "stopPrice": {
-                  "method": "SL_1R"
+                  "method": "STOP_LOSS.ONE_R"
                 },
                 "reduce": 1
               }
@@ -3960,10 +4011,10 @@
               {
                 "enabled": true,
                 "targetPrice": {
-                  "method": "TP_R_MULTIPLE",
+                  "method": "TAKE_PROFIT.R_MULTIPLE",
                   "params": {
                     "multiple": {
-                      "method": "VALUE",
+                      "method": "VALUE.CONSTANT",
                       "params": {
                         "value": 2
                       }
