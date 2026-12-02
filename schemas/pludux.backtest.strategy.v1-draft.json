@@ -96,14 +96,6 @@
     "version"
   ],
   "$defs": {
-    "legacySignalTiming": {
-      "type": "string",
-      "enum": [
-        "CURRENT_CLOSE",
-        "NEXT_OPEN"
-      ],
-      "title": "Signal Timing"
-    },
     "signalPrice": {
       "$ref": "#/$defs/seriesAsParameter",
       "default": { "method": "MARKET_DATA.OPEN" },
@@ -163,20 +155,11 @@
                   "title": "Signal",
                   "description": "Boolean signal definition for this entry rule. It can be an inline signal object or a literal true/false value."
                 },
-                "timing": {
-                  "$ref": "#/$defs/legacySignalTiming",
-                  "deprecated": true,
-                  "description": "Legacy import field. Use price, assetLookback, and priceExitsStart in new entries."
-                },
                 "price": {
                   "$ref": "#/$defs/signalPrice"
                 },
                 "assetLookback": {
                   "$ref": "#/$defs/assetLookback"
-                },
-                "delay": {
-                  "$ref": "#/$defs/assetLookback",
-                  "deprecated": true
                 },
                 "priceExitsStart": {
                   "enum": ["CURRENT_BAR", "NEXT_BAR"],
@@ -201,19 +184,11 @@
                   "title": "Signal",
                   "description": "Boolean signal definition for this pyramiding rule. It can be an inline signal object or a literal true/false value."
                 },
-                "timing": {
-                  "$ref": "#/$defs/legacySignalTiming",
-                  "deprecated": true
-                },
                 "price": {
                   "$ref": "#/$defs/signalPrice"
                 },
                 "assetLookback": {
                   "$ref": "#/$defs/assetLookback"
-                },
-                "delay": {
-                  "$ref": "#/$defs/assetLookback",
-                  "deprecated": true
                 },
                 "retrigger": {
                   "$ref": "#/$defs/pyramidingRetrigger"
@@ -397,19 +372,11 @@
           "title": "Signal",
           "description": "Boolean signal definition for this exit rule."
         },
-        "timing": {
-          "$ref": "#/$defs/legacySignalTiming",
-          "deprecated": true
-        },
         "price": {
           "$ref": "#/$defs/signalPrice"
         },
         "assetLookback": {
           "$ref": "#/$defs/assetLookback"
-        },
-        "delay": {
-          "$ref": "#/$defs/assetLookback",
-          "deprecated": true
         },
         "reduce": {
           "$ref": "#/$defs/exitReduce"
@@ -874,6 +841,27 @@
       ],
       "title": "Data Field",
       "description": "Reads a custom data field from the input dataset, such as a user-provided column in the historical data file."
+    },
+    "priceInRangeMethod": {
+      "allOf": [
+        { "$ref": "#/$defs/baseMethod" },
+        {
+          "properties": {
+            "method": { "const": "MARKET_DATA.PRICE_IN_RANGE" },
+            "params": {
+              "type": "object",
+              "properties": {
+                "first": { "$ref": "#/$defs/seriesAsParameter" },
+                "second": { "$ref": "#/$defs/seriesAsParameter" }
+              },
+              "required": ["first", "second"]
+            }
+          },
+          "required": ["params"]
+        }
+      ],
+      "title": "Price In Range",
+      "description": "Returns the candle open if it falls within the inclusive bounds, or the first bound touched if the candle reaches the range. If one bound evaluates to NaN, the other is used as a single price level. Returns NaN if the candle misses, both bounds are NaN, or a bound is infinite."
     },
     "externFieldMethod": {
       "allOf": [
@@ -2896,6 +2884,9 @@
         },
         {
           "$ref": "#/$defs/dataMethod"
+        },
+        {
+          "$ref": "#/$defs/priceInRangeMethod"
         },
         {
           "$ref": "#/$defs/externFieldMethod"

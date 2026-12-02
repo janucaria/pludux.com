@@ -1,8 +1,8 @@
 const scope = new URL(self.registration.scope);
 const cachePrefix = 'pludux:' + encodeURIComponent(scope.href) + ':';
-const cacheName = cachePrefix + '3e7219f4391e950ba104837f7a455489bdd23effee89282c61d2ea4612bacf40';
+const cacheName = cachePrefix + 'c3eb3d9d3e256f155992cf5b527c54b403cdf0bfe4cc35e4e0327e6f5a373afd';
 const shell = scope.href;
-const assets = new Map(Object.entries({"index.html":"sha256-Vl10kIIsZ+8jcoOEcnBnJX29mQUGDwA++iDhKjDFnX0=","index.js":"sha256-uPgcm6jWR58kz2a69ZK39KJ4lcATKsPdsh4RJOJSu+E=","index.wasm":"sha256-us2PJx4Cljf5/GS4R2ME3fFd1vG8Zm0AXnFxXbRrMIk=","manifest.webmanifest":"sha256-5O1ydztMmsDXHQE4fcfGX7GaDT0g3r6JmaiILc6vQ5Y=","icon-192.png":"sha256-N3pyEWhMD/Y4gas5z2CjEb/xQvPA3S0ez3MdEEgYxFc=","icon-512.png":"sha256-wKY41PUA1p5ypGgc29S3/1HLyey6AHQa7vRD+Q9KHkg=","icon-maskable-512.png":"sha256-wDBQvuAjSNKsRqOHvgs/YQicWbzRrnzwkRKwE/S5bmc="}).map(([path, integrity]) => [
+const assets = new Map(Object.entries({"index.html":"sha256-IRAxDU07ARVnHk5VhOoqpTO0l2tSlzHGahx1/+MsF2I=","index.js":"sha256-+5t1UJoHRwF3YeismhsrdfiryNrGq1y5sGZF3P48CgM=","index.wasm":"sha256-+a3c40LwlQE9egcIkg2a2WMS0itq1P7NmJyMGBZsuFM=","manifest.webmanifest":"sha256-5O1ydztMmsDXHQE4fcfGX7GaDT0g3r6JmaiILc6vQ5Y=","icon-192.png":"sha256-N3pyEWhMD/Y4gas5z2CjEb/xQvPA3S0ez3MdEEgYxFc=","icon-512.png":"sha256-wKY41PUA1p5ypGgc29S3/1HLyey6AHQa7vRD+Q9KHkg=","icon-maskable-512.png":"sha256-wDBQvuAjSNKsRqOHvgs/YQicWbzRrnzwkRKwE/S5bmc="}).map(([path, integrity]) => [
   path === 'index.html' ? shell : new URL(path, scope).href, integrity
 ]));
 const indexPage = new URL('index.html', scope).href;
